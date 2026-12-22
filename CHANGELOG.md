@@ -1,5 +1,11 @@
 # Changelog
 
+## Version v4.13.0 (2026-12-22)
+
+### Features
+
+- blip repos sidebar (#10) (a1e15cb9)
+
 ## Version v4.12.2 (2026-07-09)
 
 ### Security Fixes
