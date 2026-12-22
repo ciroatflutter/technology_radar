@@ -10,7 +10,7 @@ import config from "../src/lib/config";
 import ErrorHandler, { ErrorType, TextColor } from "./errorHandler.js";
 import Positioner from "./positioner";
 
-import { Flag, Item } from "@/lib/types";
+import { Flag, Item, Repo } from "@/lib/types";
 
 const {
   rings,
@@ -68,6 +68,41 @@ function readMarkdownFile(filePath: string) {
   }
 }
 
+// Validates the optional `repos:` frontmatter ({ name, url?, version? }[]).
+// Returns undefined when the key is absent so older releases keep their value.
+function parseRepos(id: string, value: unknown): Repo[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) {
+    console.warn(`${id}: "repos" must be a list, ignoring it`);
+    return undefined;
+  }
+  return value.flatMap((entry) => {
+    const name = typeof entry === "string" ? entry : entry?.name;
+    if (typeof name !== "string" || !name.trim()) {
+      console.warn(`${id}: repo entry without a name ignored`);
+      return [];
+    }
+    const version =
+      entry?.version === undefined || entry?.version === null
+        ? undefined
+        : String(entry.version);
+    const versions = Array.isArray(entry?.versions)
+      ? entry.versions.map(String)
+      : undefined;
+    return [
+      {
+        name,
+        url:
+          typeof entry?.url === "string"
+            ? entry.url
+            : `https://github.com/${name}`,
+        ...(version ? { version } : {}),
+        ...(versions?.length ? { versions } : {}),
+      },
+    ];
+  });
+}
+
 // Function to recursively read Markdown files and parse them
 async function parseDirectory(dirPath: string): Promise<Item[]> {
   const items: Record<string, Item> = {};
@@ -82,6 +117,7 @@ async function parseDirectory(dirPath: string): Promise<Item[]> {
       } else if (entry.isFile() && entry.name.endsWith(".md")) {
         const releaseDate = path.basename(path.dirname(fullPath));
         const { id, data, body } = readMarkdownFile(fullPath);
+        const repos = parseRepos(id, data.repos);
 
         if (!items[id]) {
           items[id] = {
@@ -96,6 +132,7 @@ async function parseDirectory(dirPath: string): Promise<Item[]> {
             flag: Flag.Default,
             tags: data.tags || [],
             revisions: [],
+            ...(repos ? { repos } : {}),
             position: [0, 0],
           };
         } else {
@@ -113,6 +150,7 @@ async function parseDirectory(dirPath: string): Promise<Item[]> {
             typeof data.restricted === "boolean"
               ? data.restricted
               : items[id].restricted;
+          if (repos) items[id].repos = repos;
         }
 
         items[id].revisions!.push({
